@@ -38,7 +38,13 @@ TVM_TEST_TARGETS="${TVM_RELAY_TEST_TARGETS:-llvm}" pytest tests/python/dlight
 # python3 ./apps/relax_examples/resnet.py
 
 # Test for MSC
-pytest tests/python/contrib/test_msc
+IS_MSC=`python3 -c 'import tvm; print(tvm.support.libinfo().get("USE_MSC", "OFF"))'`
+if [ ${IS_MSC} != "OFF" ] ; then
+    pytest tests/python/contrib/test_msc
+fi
 
 # Test for OpenCLML
-pytest tests/python/relax/backend/clml/
+IS_CLML=`python3 -c 'import tvm; print(tvm.support.libinfo().get("USE_CLML", "OFF"))'`
+if [ ${IS_CLML} != "OFF" ] ; then
+    pytest tests/python/relax/backend/clml/
+fi
