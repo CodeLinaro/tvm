@@ -171,9 +171,6 @@ class OpenCLMLJSONSerializer : public JSONSerializer {
       // Transfer attributes from the collector's node to the final node.
       node->CaptureAttrs(*collector.node_);
 
-      // Capture global settings on the JSON node.
-      SaveGlobalAttributes(node);
-
       VLOG(1) << name << " has " << node->GetInputs().size() << " inputs";
     }
 
@@ -276,18 +273,6 @@ class OpenCLMLJSONSerializer : public JSONSerializer {
       json_node->SetAttr("activation_type", act_attr);
     }
     return json_node;
-  }
-
-  static void SaveGlobalAttributes(std::shared_ptr<JSONGraphNode> node) {
-    auto ctx = transform::PassContext::Current();
-    auto cfg = ctx->GetConfig<OpenCLMLCompilerConfig>("relax.ext.clml.options");
-    if (!cfg.defined()) {
-      cfg = AttrsWithDefaultValues<OpenCLMLCompilerConfig>();
-    }
-    std::vector<std::string> clml_version = {std::to_string(cfg.value()->clml_version.IntValue())};
-    std::vector<dmlc::any> clml_version_attr;
-    clml_version_attr.emplace_back(clml_version);
-    node->SetAttr("clml_version", clml_version_attr);
   }
 
  private:
