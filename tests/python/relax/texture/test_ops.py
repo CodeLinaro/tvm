@@ -671,7 +671,7 @@ def test_conv2d_conv2d_conv2d_concat():
 
 
 @tvm.testing.requires_opencl
-def _test_pooling_branching_texture_params():
+def test_pooling_branching_texture_params():
     """
     Verification of the pooling and many branches having textures
                 layout_transform (NCHW->NCHW4c)
@@ -724,7 +724,7 @@ def _test_pooling_branching_texture_params():
 
 
 @tvm.testing.requires_opencl
-def _test_injective_inputs1():
+def test_injective_inputs1():
     """
                                      Input
                                /                   \
@@ -772,7 +772,7 @@ def _test_injective_inputs1():
 
 
 @tvm.testing.requires_opencl
-def _test_injective_nwo_inputs2():
+def test_injective_nwo_inputs2():
     """
                                      Input
                                /             \
