@@ -28,6 +28,25 @@ from tvm import dlight as dl
 from tvm.contrib import utils, ndk
 from tvm.relax.backend.adreno.clml import OpenCLMLOffLoad
 
+import os
+from tvm import rpc as _rpc
+
+
+def get_rpc():
+    rpc_target = os.getenv("RPC_TARGET", None)
+    if rpc_target:
+        connection_type = "tracker"
+        host = os.getenv("TVM_TRACKER_HOST", "localhost")
+        port = int(os.getenv("TVM_TRACKER_PORT", 9090))
+        target = "opencl"
+        target_host = "llvm -mtriple=aarch64-linux-gnu"
+        device_key = os.getenv("RPC_DEVICE_KEY", "android")
+        cross_compile = os.getenv("TVM_NDK_CC", "aarch64-linux-android-g++")
+        tracker = _rpc.connect_tracker(host, port)
+        return tracker.request(device_key, priority=1, session_timeout=1000)
+    else:
+        return None
+
 
 def build_and_run(
     mod,
@@ -35,13 +54,12 @@ def build_and_run(
     target,
     rpc=None,
     load_path="vm_library.so",
-    clml_enable=False,
 ):
     tgt = tvm.target.Target(target, host="llvm -mtriple=aarch64-linux-gnu")
-    pipeline = relax.pipeline.get_default_pipeline(tgt)
-    mod = pipeline(mod)
+    relax_pipeline = relax.pipeline.get_default_pipeline(tgt)
+    tir_pipeline = tvm.tir.get_default_tir_pipeline(tgt)
     if rpc:
-        ex = tvm.compile(mod, tgt)
+        ex = tvm.compile(mod, tgt, relax_pipeline=relax_pipeline, tir_pipeline=tir_pipeline)
         temp = utils.tempdir()
         path = temp.relpath(load_path)
         path = "./" + load_path
@@ -51,7 +69,7 @@ def build_and_run(
         dev = rpc.cl(0)
         vm = relax.VirtualMachine(rexec, dev)
     else:
-        ex = tvm.compile(mod, target)
+        ex = tvm.compile(mod, target, relax_pipeline=relax_pipeline, tir_pipeline=tir_pipeline)
         dev = tvm.device(target, 0)
         vm = relax.VirtualMachine(ex, dev)
 
@@ -59,16 +77,19 @@ def build_and_run(
     inputs = [tvm.runtime.tensor(inp, dev) for inp in inputs_np]
     vm.set_input("main", *inputs)
     vm.invoke_stateful("main")
-    tvm_output = vm.get_outputs("main")
-    return tvm_output.numpy()
+    tvm_output = vm.get_outputs("main").numpy()
+    if rpc:
+        rpc.get_function("CloseRPCConnection")()
+    return tvm_output
 
 
-def run_compare(mod, inputs, params_np, rpc=None):
+def run_compare(mod, inputs, params_np):
     clml_mod = copy.deepcopy(mod)
     mod = tvm.relax.transform.BindParams("main", params_np)(mod)
     clml_mod = tvm.relax.transform.BindParams("main", params_np)(clml_mod)
 
-    if not rpc:
+    rpc = get_rpc()
+    if rpc is None:
         return
 
     ref = build_and_run(
@@ -78,12 +99,13 @@ def run_compare(mod, inputs, params_np, rpc=None):
         rpc=rpc,
         load_path="vm_library_opencl.so",
     )
+
+    rpc = get_rpc()
     out = build_and_run(
         clml_mod,
         inputs,
-        tvm.target.adreno(clml=True),
+        tvm.target.adreno(cfg="clml"),
         rpc=rpc,
         load_path="vm_library_clml.so",
-        clml_enable=True,
     )
     np.testing.assert_allclose(out, ref, rtol=1e-5, atol=1e-5)
