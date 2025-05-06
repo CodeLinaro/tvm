@@ -48,69 +48,15 @@ def get_rpc():
 
 
 def build_run(mod, inputs, is_adreno):
-    tgt = tvm.target.Target("opencl --device=adreno", host="llvm -mtriple=aarch64-linux-gnu")
-    skip_ops = [
-        "relax.nn.conv2d",
-        "relax.nn.max_pool2d",
-        "relax.nn.adaptive_avg_pool2d",
-        # "relax.nn.layer_norm",
-    ]
-    with tgt:
-        mod = tvm.tir.transform.BindTarget(tvm.target.Target.current(allow_none=False))(mod)
-        mod = tvm.relax.transform.DecomposeOpsForInference()(mod)
-        mod = tvm.relax.transform.FoldConstant()(mod)
-        desired_layouts = {"relax.nn.conv2d": ["NCHW4c", "OIHW4o", "NCHW4c"]}
-        if is_adreno:
-            mod = tvm.relax.transform.ConvertLayout(desired_layouts)(mod)
-            mod = tvm.relax.transform.Normalize()(mod)
-            mod = tvm.relax.transform.FoldConstant()(mod)
-            mod = tvm.relax.transform.LegalizeOps(skip_ops=skip_ops)(mod)
-            mod = tvm.relax.transform.AnnotateTIROpPattern()(mod)
-            mod = tvm.relax.backend.adreno.transform.AnnotateCustomMemoryScope(tgt)(mod)
-        mod = tvm.relax.transform.LegalizeOps()(mod)
-        if is_adreno:
-            mod = tvm.relax.transform.LegalizeOps(
-                {"relax.nn.conv2d": legalize_adreno.conv2d_NCHWc_OIHWo},
-            )(mod)
-        mod = tvm.relax.transform.AnnotateTIROpPattern()(mod)
-        mod = tvm.relax.transform.FoldConstant()(mod)
-        mod = tvm.relax.transform.FuseOps()(mod)
-        mod = tvm.relax.transform.FuseTIR()(mod)
-        mod = tvm.relax.transform.DeadCodeElimination()(mod)
-        if is_adreno:
-            mod = tvm.relax.backend.adreno.transform.FoldVDeviceScopeChange()(mod)
-            mod = tvm.relax.transform.DeadCodeElimination()(mod)
-            mod = tvm.relax.transform.SpecializePrimFuncBasedOnCallSite()(mod)
-        mod = tvm.relax.transform.Normalize()(mod)
+    target = tvm.target.adreno()
+    if is_adreno:
+        target = tvm.target.adreno(cfg="texture")
 
-        if is_adreno:
-            mod = dl.ApplyDefaultSchedule(
-                dl.adreno.Conv2d(),
-                dl.adreno.LayoutTransform(),
-                dl.adreno.Pool2D(),
-            )(mod)
-
-        mod = dl.ApplyDefaultSchedule(
-            dl.gpu.Reduction(),
-            dl.gpu.GeneralReduction(),
-            dl.gpu.Fallback(),
-        )(mod)
-
-        mod = tvm.relax.transform.ToNonDataflow()(mod)
-        mod = tvm.relax.transform.RemovePurityChecking()(mod)
-        # print(mod)
-        mod = tvm.relax.transform.CallTIRRewrite()(mod)
-        mod = tvm.relax.transform.Normalize()(mod)
-        mod = tvm.relax.transform.StaticPlanBlockMemory()(mod)
-        mod = tvm.relax.transform.LowerAllocTensor()(mod)
-        mod = tvm.relax.transform.KillAfterLastUse()(mod)
-        mod = tvm.relax.transform.VMBuiltinLower()(mod)
-        mod = tvm.relax.transform.VMShapeLower()(mod)
-        mod = tvm.relax.transform.AttachGlobalSymbol()(mod)
-
-    # print("Mod relax.build:", mod)
-    # exit(0)
-    ex = relax.build(mod, tgt)
+    tgt = tvm.target.Target(target, host="llvm -mtriple=aarch64-linux-gnu")
+    relax_pipeline = relax.pipeline.get_default_pipeline(tgt)
+    tir_pipeline = tvm.tir.get_default_tir_pipeline(tgt)
+    mod = relax_pipeline(mod)
+    ex = tvm.compile(mod, tgt, tir_pipeline=tir_pipeline)
     # for smod in ex.mod.imported_modules:
     #    print("Mod:", smod.type_key)
     #    for cmod in smod.imported_modules:

@@ -42,75 +42,20 @@ from tvm import topi
 
 
 def build_and_run(
-    mod, inputs_np, target, rpc=None, params_np={}, load_path="vm_library.so", is_adreno=False
+    mod,
+    inputs_np,
+    target,
+    rpc=None,
+    params_np={},
+    load_path="vm_library.so",
 ):
-    skip_ops = [
-        "relax.nn.conv2d",
-        "relax.nn.max_pool2d",
-        "relax.nn.adaptive_avg_pool2d",
-        # "relax.nn.layer_norm",
-    ]
-
     tgt = tvm.target.Target(target, host="llvm -mtriple=aarch64-linux-gnu")
-
-    with tgt:
-        mod = tvm.tir.transform.BindTarget(tvm.target.Target.current(allow_none=False))(mod)
-        mod = tvm.relax.transform.FoldBatchnormToConv2D()(mod)
-        mod = tvm.relax.transform.FoldConstant()(mod)
-        mod = tvm.relax.transform.DecomposeOpsForInference()(mod)
-        mod = tvm.relax.transform.FoldConstant()(mod)
-        mod = tvm.relax.transform.DeadCodeElimination()(mod)
-        desired_layouts = {"relax.nn.conv2d": ["NCHW4c", "OIHW4o", "NCHW4c"]}
-        if is_adreno:
-            mod = tvm.relax.transform.ConvertLayout(desired_layouts)(mod)
-            mod = tvm.relax.transform.Normalize()(mod)
-            mod = tvm.relax.transform.FoldConstant()(mod)
-            mod = tvm.relax.transform.LegalizeOps(skip_ops=skip_ops)(mod)
-            mod = tvm.relax.transform.AnnotateTIROpPattern()(mod)
-            mod = tvm.relax.backend.adreno.transform.AnnotateCustomMemoryScope(tgt)(mod)
-        mod = tvm.relax.transform.LegalizeOps()(mod)
-        if is_adreno:
-            mod = tvm.relax.transform.LegalizeOps(
-                {"relax.nn.conv2d": legalize_adreno.conv2d_NCHWc_OIHWo},
-            )(mod)
-        mod = tvm.relax.transform.AnnotateTIROpPattern()(mod)
-        mod = tvm.relax.transform.FoldConstant()(mod)
-        mod = tvm.relax.transform.FuseOps()(mod)
-        mod = tvm.relax.transform.FuseTIR()(mod)
-        mod = tvm.relax.transform.DeadCodeElimination()(mod)
-        if is_adreno:
-            mod = tvm.relax.backend.adreno.transform.FoldVDeviceScopeChange()(mod)
-            mod = tvm.relax.transform.DeadCodeElimination()(mod)
-            mod = tvm.relax.transform.SpecializePrimFuncBasedOnCallSite()(mod)
-        mod = tvm.relax.transform.Normalize()(mod)
-
-        if is_adreno:
-            mod = dl.ApplyDefaultSchedule(
-                dl.adreno.Conv2d(),
-                dl.adreno.LayoutTransform(),
-                dl.adreno.Pool2D(),
-                dl.adreno.Fallback(),
-            )(mod)
-
-        mod = dl.ApplyDefaultSchedule(
-            dl.gpu.Reduction(),
-            dl.gpu.GeneralReduction(),
-            dl.gpu.Fallback(),
-        )(mod)
-
-        mod = tvm.relax.transform.ToNonDataflow()(mod)
-        mod = tvm.relax.transform.RemovePurityChecking()(mod)
-        mod = tvm.relax.transform.CallTIRRewrite()(mod)
-        mod = tvm.relax.transform.Normalize()(mod)
-        mod = tvm.relax.transform.StaticPlanBlockMemory()(mod)
-        mod = tvm.relax.transform.LowerAllocTensor()(mod)
-        mod = tvm.relax.transform.KillAfterLastUse()(mod)
-        mod = tvm.relax.transform.VMBuiltinLower()(mod)
-        mod = tvm.relax.transform.VMShapeLower()(mod)
-        mod = tvm.relax.transform.AttachGlobalSymbol()(mod)
+    relax_pipeline = relax.pipeline.get_default_pipeline(tgt)
+    tir_pipeline = tvm.tir.get_default_tir_pipeline(tgt)
+    mod = relax_pipeline(mod)
+    ex = tvm.compile(mod, tgt, tir_pipeline=tir_pipeline)
 
     if rpc:
-        ex = relax.build(mod, tgt)
         # if is_adreno:
         #  for smod in ex.mod.imported_modules:
         #    print("Mod:", smod.type_key)
@@ -131,7 +76,6 @@ def build_and_run(
 
         vm = relax.VirtualMachine(rexec, device_arr)
     else:
-        ex = relax.build(mod, target)
         dev = tvm.device(target, 0)
         vm = relax.VirtualMachine(ex, dev)
 
@@ -146,8 +90,9 @@ def build_and_run(
 
     vm.invoke_stateful("main")
 
-    tvm_output = vm.get_outputs("main")
-    return tvm_output.numpy()
+    tvm_output = vm.get_outputs("main").numpy()
+    rpc.get_function("CloseRPCConnection")()
+    return tvm_output
 
 
 import os
@@ -181,20 +126,20 @@ def verify(mod):
     ret1 = build_and_run(
         mod,
         inputs,
-        "opencl -device=adreno",
+        tvm.target.adreno(cfg="texture"),
         rpc=rpc,
         params_np={},
         load_path="vm_library_opencl-texture.so",
-        is_adreno=True,
     )
+
+    rpc = get_rpc()
     ret2 = build_and_run(
         mod1,
         inputs,
-        "opencl",
+        tvm.target.adreno(),
         rpc=rpc,
         params_np={},
         load_path="vm_library_opencl.so",
-        is_adreno=False,
     )
 
     if isinstance(ret1, tuple):
