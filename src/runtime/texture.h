@@ -116,6 +116,22 @@ size_t GetTextureMemorySize(T shape, int bits, int lanes, std::string mem_scope,
   return row_pitch * tshape.height * tshape.depth;
 }
 
+/*!
+ * \brief Returns the standard channel datatype for any given type.
+ * \param channel_size The Number of bits in a Channel
+ * \return DataType to be used in the codegen.
+ */
+inline DataType GetChannelType(size_t channel_size) {
+  DataType channel_type;
+
+  if (channel_size == 128)
+    return DataType::Float(32, 4);
+  else if (channel_size == 64)
+    return DataType::Float(16, 4);
+
+  LOG(FATAL) << "Unsupported Channel Size: " << channel_size;
+}
+
 }  // namespace runtime
 }  // namespace tvm
 #endif  // TVM_RUNTIME_TEXTURE_H_

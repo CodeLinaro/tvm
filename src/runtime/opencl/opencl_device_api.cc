@@ -782,8 +782,6 @@ TVM_FFI_STATIC_INIT_BLOCK() {
                   [](ffi::PackedArgs args, ffi::Any* rv) {
                     int32_t device_type = args[0].cast<int32_t>();
                     int32_t device_id = args[1].cast<int32_t>();
-                    int32_t dtype_code_hint = args[2].cast<int32_t>();
-                    int32_t dtype_bits_hint = args[3].cast<int32_t>();
                     auto scope = args[4].cast<std::string>();
                     CHECK(scope.find("texture") != std::string::npos);
                     int64_t ndim = args[5].cast<int64_t>();
@@ -792,15 +790,15 @@ TVM_FFI_STATIC_INIT_BLOCK() {
                     int64_t width = shape[0];
                     int64_t height = shape[1];
                     int64_t depth = shape[2];
-
+                    int64_t channel_size = args[7].cast<int64_t>();
+                    DataType channel_type = GetChannelType(channel_size);
                     Device dev;
                     dev.device_type = static_cast<DLDeviceType>(device_type);
                     dev.device_id = device_id;
-
                     DLDataType type_hint;
-                    type_hint.code = static_cast<decltype(type_hint.code)>(dtype_code_hint);
-                    type_hint.bits = static_cast<decltype(type_hint.bits)>(dtype_bits_hint);
-                    type_hint.lanes = 1;
+                    type_hint.code = channel_type.code();
+                    type_hint.bits = channel_type.bits();
+                    type_hint.lanes = channel_type.lanes();
 
                     *rv = OpenCLWorkspace::Global()->AllocDataSpace(
                         dev, static_cast<size_t>(width), static_cast<size_t>(height), type_hint,
