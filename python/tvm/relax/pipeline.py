@@ -317,6 +317,8 @@ def get_default_pipeline(target: tvm.target.Target):
         return backend.cpu_generic.get_default_pipeline(target)
     if target.kind.name == "opencl" and "adreno" in target.keys:
         return backend.adreno.get_default_pipeline(target)
+    if target.kind.name == "vulkan" and "adreno" in target.keys:
+        return backend.adreno.get_default_pipeline(target)
     # Todo(tvm-team): support gpu-generic
     raise ValueError(
         f"Target {target} is not yet supported by default pipeline. "

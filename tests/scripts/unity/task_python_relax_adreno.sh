@@ -18,7 +18,7 @@
 
 set -euxo pipefail
 
-export TVM_TEST_TARGETS="llvm;opencl"
+export TVM_TEST_TARGETS="llvm;opencl;vulkan"
 export TVM_INTEGRATION_TESTSUITE_NAME=python-integration-adreno
 
 source tests/scripts/setup-pytest-env.sh

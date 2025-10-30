@@ -999,7 +999,7 @@ def test_multinomial_from_uniform():
     )
 
 
-@tvm.testing.requires_gpu
+@tvm.testing.requires_cuda
 def test_sample_top_p_top_k_from_sorted_prob():
     prob_shape = (2, 3)
     sample_shape = (3, 1)
@@ -1131,7 +1131,7 @@ def test_sample_top_p_top_k_from_sorted_prob():
     tvm.testing.assert_allclose(res[0].numpy(), np.array([[2], [0], [0]]).astype(np.int64))
 
 
-@tvm.testing.requires_gpu
+@tvm.testing.requires_cuda
 def test_renormalize_top_p_top_k_prob():
     prob_shape = (2, 3)
     sample_shape = (2, 1)

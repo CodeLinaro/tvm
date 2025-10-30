@@ -142,7 +142,7 @@ def test_multi_gpu():
     tvm.testing.assert_allclose(res.numpy(), np_res)
 
 
-@tvm.testing.requires_gpu
+@tvm.testing.requires_cuda
 def test_multi_device():
     @I.ir_module
     class Example:

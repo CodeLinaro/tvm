@@ -26,6 +26,7 @@ from tvm import relax
 from tvm.script import relax as R
 from tvm.script import ir as I
 from tvm.script import tir as T
+from adreno_utils import verify
 from tvm.script.ir_builder import IRBuilder
 from tvm.script.ir_builder import relax as relax_builder
 from tvm.relax.frontend.onnx import from_onnx
@@ -34,119 +35,6 @@ from tvm.relax.transform.legalize_ops import adreno as legalize_adreno
 import pytest
 import json
 import copy
-
-from tvm import dlight as dl
-from tvm.contrib import utils, ndk
-
-from tvm import topi
-
-
-def build_and_run(
-    mod,
-    inputs_np,
-    target,
-    rpc=None,
-    params_np={},
-    load_path="vm_library.so",
-):
-    tgt = tvm.target.Target(target, host="llvm -mtriple=aarch64-linux-gnu")
-    relax_pipeline = relax.pipeline.get_default_pipeline(tgt)
-    tir_pipeline = tvm.tir.get_default_tir_pipeline(tgt)
-    mod = relax_pipeline(mod)
-    ex = tvm.compile(mod, tgt, tir_pipeline=tir_pipeline)
-
-    if rpc:
-        # if is_adreno:
-        #  for smod in ex.mod.imported_modules:
-        #    print("Mod:", smod.type_key)
-        #    for imp_mod in smod.imported_modules:
-        #        print("Imp Mod:", imp_mod.type_key)
-        #        print(imp_mod.get_source())
-        temp = utils.tempdir()
-        path = temp.relpath(load_path)
-        path = "./" + load_path
-        ex.export_library(path, fcompile=ndk.create_shared, options=["-shared", "-fPIC", "-lm"])
-        rpc.upload(path)
-        rexec = rpc.load_module(load_path)
-        dev = rpc.cl(0)
-        if "vdevice" in mod.global_infos:
-            device_arr = [dev for ii in range(len(mod.global_infos["vdevice"]))]
-        else:
-            device_arr = [dev]
-
-        vm = relax.VirtualMachine(rexec, device_arr)
-    else:
-        dev = tvm.device(target, 0)
-        vm = relax.VirtualMachine(ex, dev)
-
-    params_dev = []
-    for k, v in params_np.items():
-        params_dev.append(tvm.nd.array(v, dev))
-
-    f = vm["main"]
-    inputs = [tvm.nd.array(inp, dev) for inp in inputs_np]
-
-    vm.set_input("main", *inputs)
-
-    vm.invoke_stateful("main")
-
-    tvm_output = vm.get_outputs("main").numpy()
-    rpc.get_function("CloseRPCConnection")()
-    return tvm_output
-
-
-import os
-from tvm import rpc as _rpc
-
-
-def get_rpc():
-    rpc_target = os.getenv("RPC_TARGET", None)
-    if rpc_target:
-        connection_type = "tracker"
-        host = os.getenv("TVM_TRACKER_HOST", "localhost")
-        port = int(os.getenv("TVM_TRACKER_PORT", 9090))
-        target = "opencl"
-        target_host = "llvm -mtriple=aarch64-linux-gnu"
-        device_key = os.getenv("RPC_DEVICE_KEY", "android")
-        cross_compile = os.getenv("TVM_NDK_CC", "aarch64-linux-android-g++")
-        tracker = _rpc.connect_tracker(host, port)
-        return tracker.request(device_key, priority=1, session_timeout=1000)
-    else:
-        return None
-
-
-def verify(mod):
-    inputs = []
-    for arg in mod["main"].params:
-        shape = tuple(shape_val.value for shape_val in arg.struct_info.shape.values)
-        inputs.append(np.random.uniform(0, 1, size=shape).astype(arg.struct_info.dtype))
-
-    rpc = get_rpc()
-    mod1 = copy.deepcopy(mod)
-    ret1 = build_and_run(
-        mod,
-        inputs,
-        tvm.target.adreno(cfg="texture"),
-        rpc=rpc,
-        params_np={},
-        load_path="vm_library_opencl-texture.so",
-    )
-
-    rpc = get_rpc()
-    ret2 = build_and_run(
-        mod1,
-        inputs,
-        tvm.target.adreno(),
-        rpc=rpc,
-        params_np={},
-        load_path="vm_library_opencl.so",
-    )
-
-    if isinstance(ret1, tuple):
-        for val1, val2 in zip(ret1, ret2):
-            tvm.testing.assert_allclose(val1, ret2, rtol=1e-5, atol=1e-5)
-    else:
-        tvm.testing.assert_allclose(ret1, ret2, rtol=1e-5, atol=1e-5)
 
 
 @pytest.mark.parametrize("dtype", ["float32"])
@@ -160,7 +48,7 @@ def verify(mod):
         # ("resnet50-v2-7.onnx", {"data": [1, 3, 224, 224]}),
     ],
 )
-@tvm.testing.requires_opencl
+@tvm.testing.requires_opencl_vulkan
 def _test_network(url, shape_dict, dtype):
     print("Network evaluating .. " + url + " " + dtype)
     model = onnx.load("./" + url)
@@ -170,8 +58,9 @@ def _test_network(url, shape_dict, dtype):
     verify(mod)
 
 
-@tvm.testing.requires_opencl
-def test_network_resnet():
+@tvm.testing.requires_opencl_vulkan
+@tvm.testing.parametrize_targets("opencl", "vulkan")
+def test_network_resnet(target):
     @I.ir_module
     class Resnet:
         @R.function
@@ -930,7 +819,7 @@ def test_network_resnet():
                 R.output(gv)
             return gv
 
-    verify(Resnet)
+    verify(Resnet, target)
 
 
 if __name__ == "__main__":
