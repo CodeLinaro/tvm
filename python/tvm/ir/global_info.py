@@ -19,7 +19,7 @@
 import tvm
 import tvm_ffi
 from tvm.runtime.object import Object
-from tvm._ffi.runtime_ctypes import Device
+from tvm.runtime import Device
 from . import _ffi_api
 
 

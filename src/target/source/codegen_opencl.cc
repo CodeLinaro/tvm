@@ -423,7 +423,7 @@ void CodeGenOpenCL::VisitExpr_(const CallNode* op, std::ostream& os) {
     ICHECK(ptr_type != nullptr) << "Texture Var's must be of PointerType";
     ICHECK(runtime::IsTextureStorage(std::string(ptr_type->storage_scope)))
         << "builtin::texture2d_store() only supports storing to texture buffers";
-    const int channel_size = *tir::as_const_int(op->args[4]);
+    const int channel_size = Downcast<IntImm>(op->args[4])->value;
     ICHECK(channel_size == 64 || channel_size == 128)
         << "Unsupported Channel Size: " << channel_size;
     DataType channel_type = runtime::GetChannelType(channel_size);
@@ -458,7 +458,7 @@ void CodeGenOpenCL::VisitExpr_(const CallNode* op, std::ostream& os) {
   } else if (op->op.same_as(builtin::texture2d_load())) {
     enable_compliant_texture_reads_ = true;
     std::stringstream ss;
-    const int channel_size = *tir::as_const_int(op->args[4]);
+    const int channel_size = Downcast<IntImm>(op->args[4])->value;
     const int data_lanes = channel_size / op->dtype.bits();
     ICHECK(channel_size == 64 || channel_size == 128)
         << "Unsupported Channel Size: " << channel_size;

@@ -93,7 +93,7 @@ class LowerRuntimeBuiltinMutator : public ExprMutator {
     PrimValue offset = Downcast<PrimValue>(call->args[1]);
     DataTypeImm dtype = Downcast<DataTypeImm>(call->args[3]);
 
-    Array<Expr> call_args = {call->args[0], offset, call->args[2], dtype};
+    ffi::Array<Expr> call_args = {call->args[0], offset, call->args[2], dtype};
     if (5 == call->args.size()) {
       call_args.push_back(call->args[4]);
     }

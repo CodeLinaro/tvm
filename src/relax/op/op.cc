@@ -1203,7 +1203,7 @@ StructInfo InferStructInfoAllocateTensor(const Call& call, const BlockBuilder& c
     const DataTypeImm dtype_imm = ffi::GetRef<DataTypeImm>(dtype_node);
     out_dtype = dtype_imm->value;
   }
-  int64_t vdevice_index = INT_MAX;
+  int64_t vdevice_index = -1;
   if (auto* prim_value_node = call->args[2].as<PrimValueNode>()) {
     vdevice_index = prim_value_node->value.as<IntImmNode>()->value;
   }
@@ -1280,7 +1280,7 @@ StructInfo InferStructInfoMemAllocTensor(const Call& call, const BlockBuilder& c
   }
 
   if (call->args.size() == 5) {
-    int64_t vdevice_index = INT_MAX;
+    int64_t vdevice_index = -1;
     if (auto* prim_value_node = call->args[4].as<PrimValueNode>()) {
       vdevice_index = prim_value_node->value.as<IntImmNode>()->value;
     }
@@ -1315,13 +1315,18 @@ Expr MakeMemAllocTensor(Expr storage, PrimValue offset, Expr shape, DataTypeImm 
 
 TVM_FFI_STATIC_INIT_BLOCK() {
   namespace refl = tvm::ffi::reflection;
-  refl::GlobalDef().def_packed("relax.op.memory.alloc_tensor", [](ffi::PackedArgs args, ffi::Any* ret) {
-    if (args.size() == 5) {
-      *ret = MakeMemAllocTensor(args[0], args[1], args[2], args[3], args[4]);
-    } else {
-      *ret = MakeMemAllocTensor(args[0], args[1], args[2], args[3], PrimValue::Int64(0));
-    }
-  });
+  refl::GlobalDef().def_packed(
+      "relax.op.memory.alloc_tensor", [](ffi::PackedArgs args, ffi::Any* ret) {
+        if (args.size() == 5) {
+          *ret = MakeMemAllocTensor(args[0].cast<Expr>(), args[1].cast<PrimValue>(),
+                                    args[2].cast<Expr>(), args[3].cast<DataTypeImm>(),
+                                    args[4].cast<PrimValue>());
+        } else {
+          *ret = MakeMemAllocTensor(args[0].cast<Expr>(), args[1].cast<PrimValue>(),
+                                    args[2].cast<Expr>(), args[3].cast<DataTypeImm>(),
+                                    PrimValue::Int64(0));
+        }
+      });
 }
 
 // memory planning kill_storage
@@ -1397,7 +1402,7 @@ StructInfo InferStructInfoVMAllocTensor(const Call& call, const BlockBuilder& ct
     const DataTypeImm dtype_imm = ffi::GetRef<DataTypeImm>(dtype_node);
     out_dtype = dtype_imm->value;
   }
-  int64_t vdevice_index = INT_MAX;
+  int64_t vdevice_index = -1;
   if (auto* prim_value_node = call->args[4].as<PrimValueNode>()) {
     vdevice_index = prim_value_node->value.as<IntImmNode>()->value;
   }
@@ -1439,9 +1444,13 @@ TVM_FFI_STATIC_INIT_BLOCK() {
   namespace refl = tvm::ffi::reflection;
   refl::GlobalDef().def_packed("relax.op.vm.alloc_tensor", [](ffi::PackedArgs args, ffi::Any* ret) {
     if (args.size() == 5) {
-      *ret = MakeVMAllocTensor(args[0], args[1], args[2], args[3], args[4]);
+      *ret =
+          MakeVMAllocTensor(args[0].cast<Expr>(), args[1].cast<PrimValue>(), args[2].cast<Expr>(),
+                            args[3].cast<DataTypeImm>(), args[4].cast<PrimValue>());
     } else {
-      *ret = MakeVMAllocTensor(args[0], args[1], args[2], args[3], PrimValue::Int64(0));
+      *ret =
+          MakeVMAllocTensor(args[0].cast<Expr>(), args[1].cast<PrimValue>(), args[2].cast<Expr>(),
+                            args[3].cast<DataTypeImm>(), PrimValue::Int64(0));
     }
   });
 }

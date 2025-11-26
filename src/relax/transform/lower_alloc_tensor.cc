@@ -80,26 +80,29 @@ class Mutator : public ExprMutator {
 
       ShapeExpr size({nbytes});
 
-      int64_t vdevice_index = INT_MAX;
+      int64_t vdevice_index = -1;
       if (auto* prim_value_node = op->args[2].as<PrimValueNode>()) {
         vdevice_index = prim_value_node->value.as<IntImmNode>()->value;
       }
-      Optional<VDevice> vdevice = GetGlobalVDevice(ctx_mod_, vdevice_index);
+      ffi::Optional<VDevice> vdevice = GetGlobalVDevice(ctx_mod_, vdevice_index);
 
       if (vdevice.defined()) {
         std::string dev_kind = vdevice.value()->target->kind->name;
         PrimExpr dev_size = tir::make_const(DataType::Int(64), 1);
         if (vdevice.value()->memory_scope != "global") {
-          auto* device_size_handler = tvm::runtime::Registry::Get("DeviceGetMemSize." + dev_kind);
-          if (device_size_handler) {
-            dev_size *= (*device_size_handler)(shape, dtype->value, vdevice.value());
+          auto device_size_handler =
+              tvm::ffi::Function::GetGlobal(std::string("DeviceGetMemSize.") + dev_kind);
+          if (device_size_handler.has_value()) {
+            dev_size *=
+                (*device_size_handler)(shape, dtype->value, vdevice.value()).cast<PrimExpr>();
             size = ShapeExpr({dev_size});
           }
-          auto* device_scope_handler =
-              tvm::runtime::Registry::Get("DeviceScopeCompatibility." + dev_kind);
-          if (device_scope_handler) {
-            String dev_scope =
-                (*device_scope_handler)(vdevice.value()->target, vdevice.value()->memory_scope);
+          auto device_scope_handler =
+              tvm::ffi::Function::GetGlobal(std::string("DeviceScopeCompatibility.") + dev_kind);
+          if (device_scope_handler.has_value()) {
+            ffi::String dev_scope =
+                (*device_scope_handler)(vdevice.value()->target, vdevice.value()->memory_scope)
+                    .cast<ffi::String>();
             storage_scope = StringImm(dev_scope);
           }
         }

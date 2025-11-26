@@ -81,10 +81,12 @@ class CallTIRMutator : public ExprMutator {
         ICHECK(tensor_sinfo->shape.defined())
             << "the TensorStructInfo shape of call_tir has not populated";
         int dev_index = 0;
-        String scope = "global";
+        ffi::String scope = "global";
         if (tensor_sinfo->vdevice.defined()) {
           dev_index = GetDeviceIndex(mod_, tensor_sinfo->vdevice.value());
           scope = tensor_sinfo->vdevice.value()->memory_scope;
+        } else {
+          dev_index = GetDeviceIndexByScope(mod_, scope);
         }
 
         if (!is_inplace) {
@@ -117,7 +119,7 @@ class CallTIRMutator : public ExprMutator {
               << " as an element of TupleStructInfo";
 
           int dev_index = 0;
-          String scope = "global";
+          ffi::String scope = "global";
           if (field_tensor->vdevice.defined()) {
             dev_index = GetDeviceIndex(mod_, field_tensor->vdevice.value());
             scope = field_tensor->vdevice.value()->memory_scope;

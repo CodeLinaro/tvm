@@ -409,7 +409,7 @@ class CodeGenVMTIR : public ExprFunctor<ffi::Optional<PrimExpr>(const Expr&)> {
     for (int i = 0; i < 4; ++i) {
       args.push_back(this->VisitExpr(call_node->args[i]).value());
     }
-    int64_t vdevice_index = INT_MAX;
+    int64_t vdevice_index = -1;
     if (auto* prim_value_node = call_node->args[4].as<PrimValueNode>()) {
       vdevice_index = prim_value_node->value.as<IntImmNode>()->value;
     }

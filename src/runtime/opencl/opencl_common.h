@@ -353,12 +353,11 @@ class OpenCLWorkspace : public DeviceAPI {
   void* AllocDataSpace(Device dev, int ndim, const int64_t* shape, DLDataType dtype,
                        ffi::Optional<ffi::String> mem_scope = std::nullopt) final;
   void* AllocDataSpace(Device dev, size_t width, size_t height, size_t depth, DLDataType type_hint,
-                       ffi::Optional<ffi::String> mem_scope = NullOpt);
+                       ffi::Optional<ffi::String> mem_scope = std::nullopt);
   void* GetNativePtr(const tvm::runtime::Tensor& narr);
   void SetNativePtr(const tvm::runtime::Tensor& narr, void* host_ptr, size_t buf_size);
   void SetPerfHint(Device dev, cl_uint perf_hint);
   void FreeDataSpace(Device dev, void* ptr) final;
-  void FreeDataSpaceView(Device dev, void* ptr);
   void StreamSync(Device dev, TVMStreamHandle stream) final;
   void* AllocWorkspace(Device dev, size_t size, DLDataType type_hint) final;
   void FreeWorkspace(Device dev, void* data) final;
@@ -452,6 +451,11 @@ struct BufferDescriptor {
   MemoryLayout layout{MemoryLayout::kBuffer1D};
   Buffer mbuf{nullptr};  // MemoryManager ref.
   bool is_compat_view{false};
+#ifdef PROFILE_SHADER_DUMP
+  size_t mem_size;
+  size_t width, height, depth;
+  DLDataType dtype;
+#endif  // PROFILE_SHADER_DUMP
 };
 }  // namespace cl
 

@@ -315,6 +315,9 @@ void* OpenCLWorkspace::AllocCLBuffer(Device dev, size_t size, size_t alignment,
   desc->buffer =
       clCreateBuffer(this->contexts[platform], CL_MEM_CREATE_FLAGS, size, nullptr, &err_code);
   desc->layout = cl::BufferDescriptor::MemoryLayout::kBuffer1D;
+#ifdef PROFILE_SHADER_DUMP
+  desc->mem_size = size;
+#endif  // PROFILE_SHADER_DUMP
   OPENCL_CHECK_ERROR(err_code);
   return CreateHostPtrIfEnabled(desc, dev, size);
 }
@@ -344,7 +347,12 @@ void* OpenCLWorkspace::AllocCLImage(Device dev, void* back_buffer, size_t width,
   cl::BufferDescriptor* desc = new cl::BufferDescriptor(mem_scope);
   desc->buffer = mptr;
   desc->back_buffer = back_desc;
-
+#ifdef PROFILE_SHADER_DUMP
+  desc->width = width;
+  desc->height = height;
+  desc->depth = depth;
+  desc->dtype = type_hint;
+#endif  // PROFILE_SHADER_DUMP
   return desc;
 }
 
@@ -801,8 +809,8 @@ TVM_FFI_STATIC_INIT_BLOCK() {
                     type_hint.lanes = channel_type.lanes();
 
                     *rv = OpenCLWorkspace::Global()->AllocDataSpace(
-                        dev, static_cast<size_t>(width), static_cast<size_t>(height), type_hint,
-                        ffi::String("global.texture"));
+                        dev, static_cast<size_t>(width), static_cast<size_t>(height),
+                        static_cast<size_t>(depth), type_hint, ffi::String("global.texture"));
                   })
       .def_packed("device_api.opencl.free_nd",
                   [](ffi::PackedArgs args, ffi::Any* rv) {
@@ -870,7 +878,7 @@ class OpenCLPooledAllocator final : public memory::PooledAllocator {
   Buffer Alloc(Device dev, ffi::Shape shape, DLDataType type_hint,
                const std::string& mem_scope) override {
     if (AllowMemoryScope(mem_scope)) {
-      size_t size = ffi::GetDataSize(shape.Product(), type_hint);
+      size_t size = GetMemObjectSize(dev, shape.size(), shape.data(), type_hint);
       Buffer buf;
       buf.device = dev;
       buf.size = size;

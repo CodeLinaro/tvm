@@ -219,7 +219,7 @@ class CodeGenVM : public ExprFunctor<Instruction::Arg(const Expr&)> {
     if (auto tsinfo = op->struct_info_.as<TensorStructInfoNode>()) {
       if (tsinfo->vdevice.defined()) {
         VDevice vdev = tsinfo->vdevice.value();
-        runtime::NDArray param = op->data;
+        runtime::Tensor param = op->data;
         param.SetScope(vdev->memory_scope);
       }
     }
@@ -348,7 +348,7 @@ class CodeGenVM : public ExprFunctor<Instruction::Arg(const Expr&)> {
     for (int i = 0; i < 4; ++i) {
       args.push_back(this->VisitExpr(call_node->args[i]));
     }
-    int64_t vdevice_index = INT_MAX;
+    int64_t vdevice_index = -1;
     if (auto* prim_value_node = call_node->args[4].as<PrimValueNode>()) {
       vdevice_index = prim_value_node->value.as<IntImmNode>()->value;
     }

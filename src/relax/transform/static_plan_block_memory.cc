@@ -110,7 +110,7 @@ class StorageTokenNode : public Object {
   /*! \brief The memory scope of the token. */
   std::string storage_scope;
   /*! \brief The VDevice information. */
-  Optional<VDevice> vdevice;
+  ffi::Optional<VDevice> vdevice;
   /*! \brief The storage id, reserved for debug and demo use. */
   int storage_id{-1};
 
@@ -136,7 +136,7 @@ class StorageTokenNode : public Object {
 class StorageToken : public ObjectRef {
  public:
   explicit StorageToken(ffi::Array<PrimExpr> shape, DataType dtype, std::string storage_scope,
-                        ffi::Optional<VDevice> vdevice = NullOpt) {
+                        ffi::Optional<VDevice> vdevice = std::nullopt) {
     // Compute the tensor size from the shape.
     int64_t const_coeff = dtype.bytes() * dtype.lanes();
     PrimExpr size = tir::make_const(DataType::Int(64), 1);
@@ -147,16 +147,18 @@ class StorageToken : public ObjectRef {
       std::string dev_kind = vdev->target->kind->name;
 
       if (vdev->memory_scope != "global") {
-        auto* device_size_handler = tvm::runtime::Registry::Get("DeviceGetMemSize." + dev_kind);
-        if (device_size_handler) {
-          size *= (*device_size_handler)(shape, dtype, vdevice.value());
+        auto device_size_handler =
+            tvm::ffi::Function::GetGlobal(std::string("DeviceGetMemSize." + dev_kind));
+        if (device_size_handler.has_value()) {
+          size *= (*device_size_handler)(shape, dtype, vdevice.value()).cast<PrimExpr>();
           size_computed = true;
         }
-        auto* device_scope_handler =
-            tvm::runtime::Registry::Get("DeviceScopeCompatibility." + dev_kind);
-        if (device_scope_handler) {
-          String dev_scope =
-              (*device_scope_handler)(vdevice.value()->target, vdevice.value()->memory_scope);
+        auto device_scope_handler =
+            tvm::ffi::Function::GetGlobal(std::string("DeviceScopeCompatibility." + dev_kind));
+        if (device_scope_handler.has_value()) {
+          ffi::String dev_scope =
+              (*device_scope_handler)(vdevice.value()->target, vdevice.value()->memory_scope)
+                  .cast<ffi::String>();
           storage_scope = dev_scope;
         }
       }
@@ -639,11 +641,11 @@ class StorageAllocatorInit : public StorageAllocatorBaseVisitor {
     // Create and set token.
     StringImm storage_scope = Downcast<StringImm>(call->args[3]);
 
-    int64_t vdevice_index = INT_MAX;
+    int64_t vdevice_index = -1;
     if (auto* prim_value_node = call->args[2].as<PrimValueNode>()) {
       vdevice_index = prim_value_node->value.as<IntImmNode>()->value;
     }
-    Optional<VDevice> vdevice = GetGlobalVDevice(ctx_mod_, vdevice_index);
+    ffi::Optional<VDevice> vdevice = GetGlobalVDevice(ctx_mod_, vdevice_index);
 
     StorageToken token(upper_bounded_shape, sinfo->dtype, storage_scope->value, vdevice);
 
@@ -1031,14 +1033,15 @@ TVM_FFI_STATIC_INIT_BLOCK() {
   refl::GlobalDef().def("relax.transform.StaticPlanBlockMemory", StaticPlanBlockMemory);
 }
 
-PrimExpr GetTextureMemorySizeFromVDevice(Array<PrimExpr> pshape, DataType dtype, VDevice vdevice) {
+PrimExpr GetTextureMemorySizeFromVDevice(ffi::Array<PrimExpr> pshape, DataType dtype,
+                                         VDevice vdevice) {
   int image_row_align = vdevice->target->GetAttr<Integer>("image_base_address_alignment")
                             .value_or(Integer(64))
                             ->value;
 
   // TODO(Siva) Assuming no any dimensions for now.
   struct Shape {
-    const Array<PrimExpr>& shape;
+    const ffi::Array<PrimExpr>& shape;
     int64_t operator[](size_t i) const { return *tir::as_const_int(shape[i]); }
     int size() { return this->shape.size(); }
   };
@@ -1049,7 +1052,10 @@ PrimExpr GetTextureMemorySizeFromVDevice(Array<PrimExpr> pshape, DataType dtype,
   return tir::make_const(DataType::Int(64), size);
 }
 
-TVM_REGISTER_GLOBAL("DeviceGetMemSize.opencl").set_body_typed(GetTextureMemorySizeFromVDevice);
+TVM_FFI_STATIC_INIT_BLOCK() {
+  namespace refl = tvm::ffi::reflection;
+  refl::GlobalDef().def("DeviceGetMemSize.opencl", GetTextureMemorySizeFromVDevice);
+}
 
 }  // namespace transform
 }  // namespace relax

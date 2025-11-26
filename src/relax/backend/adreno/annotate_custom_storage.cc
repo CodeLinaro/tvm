@@ -321,17 +321,17 @@ class CollectConsumerScopeInfo : public ExprVisitor {
      *
      * lv => {(0, lv1_1), (1, ) ...}
      */
-    ffi::Map<Expr, tvm::runtime::Int> field_map;
-    if (tuple_item_to_binding.find(GetRef<Expr>(binding->var.get())) !=
+    ffi::Map<Expr, int> field_map;
+    if (tuple_item_to_binding.find(ffi::GetRef<Expr>(binding->var.get())) !=
         tuple_item_to_binding.end()) {
-      field_map = tuple_item_to_binding[GetRef<Expr>(binding->var.get())];
+      field_map = tuple_item_to_binding[ffi::GetRef<Expr>(binding->var.get())];
     }
-    field_map.Set(GetRef<Expr>(tuple_get_item_node->tuple.get()), tuple_get_item_node->index);
-    tuple_item_to_binding.Set(GetRef<Expr>(binding->var.get()), field_map);
+    field_map.Set(ffi::GetRef<Expr>(tuple_get_item_node->tuple.get()), tuple_get_item_node->index);
+    tuple_item_to_binding.Set(ffi::GetRef<Expr>(binding->var.get()), field_map);
   }
 
   void VisitBinding_(const VarBindingNode* binding, const TupleNode* tuple) final {
-    tuples_to_binding.Set(GetRef<Expr>(binding->var.get()), tuple->fields);
+    tuples_to_binding.Set(ffi::GetRef<Expr>(binding->var.get()), tuple->fields);
   }
 
   void VisitExpr_(const CallNode* call) final {
@@ -353,17 +353,18 @@ class CollectConsumerScopeInfo : public ExprVisitor {
       func_args = Tuple(call->args);
     }
 
-    bool is_texture_supported = SupportsTexture(op_attrs, op_pattern.value());
+    auto is_texture_supported = SupportsTexture(op_attrs, op_pattern.value());
 
     ffi::Array<ffi::String> arg_scope;
-    for (auto arg : func_args->fields) {
-      auto sinfo = GetStructInfo(arg);
+    for (uint32_t i = 0; i < func_args->fields.size(); ++i) {
+      auto sinfo = GetStructInfo(func_args->fields[i]);
       if (auto tensor_sinfo = sinfo.as<TensorStructInfo>()) {
-        auto scope = is_texture_supported
-                         ? Scope(GetShapeFromTensorStructInfo(tensor_sinfo.value()))
-                         : "global";
+        bool is_texture =
+            i < is_texture_supported.size() ? is_texture_supported[i] : is_texture_supported[0];
+        auto scope =
+            is_texture ? Scope(GetShapeFromTensorStructInfo(tensor_sinfo.value())) : "global";
         ffi::Map<Expr, ffi::Array<ffi::String>> ent_call;
-        const VarNode* arg_var = arg.as<VarNode>();
+        const VarNode* arg_var = func_args->fields[i].as<VarNode>();
         if (scope_info.find(ffi::GetRef<Expr>(arg_var)) != scope_info.end()) {
           ent_call = scope_info[ffi::GetRef<Expr>(arg_var)];
         }
@@ -396,28 +397,29 @@ class CollectConsumerScopeInfo : public ExprVisitor {
     return op_pat;
   }
 
-  bool SupportsTexture(const ffi::Array<Attrs>& op_attrs, Integer op_pattern) {
-    if (op_pattern.IntValue() < OpPatternKind::kCommReduce) return true;
+  std::vector<bool> SupportsTexture(const ffi::Array<Attrs>& op_attrs, Integer op_pattern) {
+    if (op_pattern.IntValue() < OpPatternKind::kCommReduce) return {true};
 
     for (auto attr : op_attrs) {
       if (auto conv_attr = attr.as<Conv2DAttrs>()) {
         if (conv_attr->data_layout == "NCHW4c" && conv_attr->kernel_layout == "OIHW4o") {
-          return true;
+          // No Texture for weights
+          return {true, false};
         }
       } else if (auto pool_attrs = attr.as<Pool2DAttrs>()) {
         if (pool_attrs->layout == "NCHW4c") {
-          return true;
+          return {true};
         }
       } else if (auto avg_attrs = attr.as<AdaptivePool2DAttrs>()) {
         if (avg_attrs->layout == "NCHW4c") {
-          return true;
+          return {true};
         }
       } else if (attr.as<LayerNormAttrs>()) {
-        return true;
+        return {true};
       }
     }
 
-    return false;
+    return {false};
   }
 
   std::string Scope(ffi::Array<PrimExpr> shape) {
@@ -459,8 +461,8 @@ class CollectConsumerScopeInfo : public ExprVisitor {
   /* Map of each Var consumption by a call node and its scope */
   ffi::Map<Expr, ffi::Map<Expr, ffi::Array<ffi::String>>> scope_info;
   /* A map of call node and scope info for each argument it consunes */
-  ffi::Map<Expr, ffi::Array<String>> call_scope_info;
-  ffi::Map<Expr, ffi::Map<Expr, tvm::runtime::Int>> tuple_item_to_binding;
+  ffi::Map<Expr, ffi::Array<ffi::String>> call_scope_info;
+  ffi::Map<Expr, ffi::Map<Expr, int>> tuple_item_to_binding;
   ffi::Map<Expr, ffi::Array<Expr>> tuples_to_binding;
   IRModule mod_;
   Target target_;

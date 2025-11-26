@@ -545,8 +545,8 @@ class Vectorizer : public StmtMutator, public ExprFunctor<PrimExpr(const PrimExp
                        ->dtype;
       ICHECK(lane * dtype.bits() == op->args[4].as<IntImmNode>()->value)
           << "Expected Data to be Written equal to Texture Store length";
-      ffi::Array<PrimExpr> new_args{op->args[0], op->args[1], op->args[2], op->args[3],
-                                    mutated_value[0]};
+      ffi::Array<PrimExpr> new_args{op->args[0], op->args[1], op->args[2],
+                                    op->args[3], op->args[4], mutated_value[0]};
       return Call(op->dtype.with_lanes(lane), op->op, new_args);
     } else if (op->op.same_as(builtin::reinterpret())) {
       return MutateReinterpretExpr_(op);
