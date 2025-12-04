@@ -998,7 +998,6 @@ requires_opencl_vulkan = Feature(
     "opencl_vulkan",
     "OpenCL or Vulkan",
     run_time_check=_check_opencl_vulkan,
-    parent_features=["opencl", "vulkan"],
 )
 
 # Mark a test as requiring NNAPI support in build.
