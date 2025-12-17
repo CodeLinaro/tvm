@@ -16,6 +16,8 @@
 # under the License.
 # pylint: disable=invalid-name, unused-argument, too-many-lines
 # pylint: disable=import-outside-toplevel, use-list-literal
+# pylint: disable=no-value-for-parameter, unused-variable
+# pylint: disable=unexpected-keyword-arg, unused-import, too-many-function-args
 """Tensorflow lite frontend."""
 import itertools
 import math
@@ -316,11 +318,6 @@ class OperatorConverter(object):
             # In case the Op can be prefetched, the output can be optimized out
             if ret is None:
                 continue
-
-            output_names = ", ".join(
-                [get_tensor_name(self.subgraph, tensor.tensor_idx) for tensor in output_tensors]
-            )
-            # ret = set_span(ret, f"{output_names}")
 
             if len(output_tensors) == 1:
                 tensor_idx = output_tensors[0].tensor_idx
