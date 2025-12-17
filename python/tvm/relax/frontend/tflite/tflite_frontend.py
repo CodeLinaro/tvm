@@ -664,7 +664,6 @@ class OperatorConverter(object):
                     parameters={
                         k: tvm.runtime.tensor(np.array(v)) for k, v in self.exp_tab.params.items()
                     },
-
                 )
                 if success:
                     # convert to flattened list
