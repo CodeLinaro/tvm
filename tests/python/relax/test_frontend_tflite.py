@@ -54,10 +54,9 @@ def _get_tflite_model(tflite_model_path, inputs_dict):
 
 
 def test_squeezenet():
-
     def get_model():
         inputs = {"Placeholder": ((1, 224, 224, 3), "float32")}
-        mod = _get_tflite_model("./squeezenet.tflite", inputs_dict=inputs)
+        mod = _get_tflite_model(os.environ["CI_TEST_INVENTORY"] + "/squeezenet.tflite", inputs_dict=inputs)
         return mod
 
     mod = get_model()
@@ -75,7 +74,6 @@ def test_squeezenet():
     vm.invoke_stateful("main")
     tvm_output = vm.get_outputs("main")
     print(tvm_output.shape)
-
 
 
 if __name__ == "__main__":
