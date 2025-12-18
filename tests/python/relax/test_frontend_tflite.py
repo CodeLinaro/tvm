@@ -56,9 +56,8 @@ def _get_tflite_model(tflite_model_path, inputs_dict):
 def test_squeezenet():
     def get_model():
         inputs = {"Placeholder": ((1, 224, 224, 3), "float32")}
-        mod = _get_tflite_model(
-            os.environ["CI_TEST_INVENTORY"] + "/squeezenet.tflite", inputs_dict=inputs
-        )
+        model_path = os.getenv("CI_TEST_INVENTORY", "/local/mnt/workspace/CI/TVM/Inventory")
+        mod = _get_tflite_model(model_path + "/squeezenet.tflite", inputs_dict=inputs)
         return mod
 
     mod = get_model()
