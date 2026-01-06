@@ -700,6 +700,8 @@ generated = [
         post_build=["./tests/scripts/task_build_adreno_bins.sh"],
         additional_flags={
             "--volume": os.environ.get("ADRENO_OPENCL", "/tmp/") + ":/adreno-opencl",
+            "--volume": os.environ.get("CI_TEST_INVENTORY", "/Inventory") + ":/Inventory",
+            "--env": "CI_TEST_INVENTORY=/Inventory",
             "--net": "host",
         },
         env={
