@@ -153,7 +153,7 @@ def docker(
     scripts: List[str],
     env: Dict[str, str],
     interactive: bool,
-    additional_flags: Optional[Dict[str, str]] = None,
+    additional_flags: Optional[List[Dict[str, str]]] = None,
 ):
     """
     Invoke a set of bash scripts through docker/bash.sh
@@ -209,9 +209,10 @@ def docker(
         command.append(f"{key}={value}")
 
     if additional_flags is not None:
-        for key, value in additional_flags.items():
-            command.append(key)
-            command.append(value)
+        for flag in additional_flags:
+            for key, value in flag.items():
+                command.append(key)
+                command.append(value)
 
     SCRIPT_DIR.mkdir(exist_ok=True)
 
@@ -222,6 +223,7 @@ def docker(
         f.write("\n")
 
     command += [image, "bash", str(script_file.relative_to(REPO_ROOT))]
+    print(cmd)
 
     try:
         cmd(command)
@@ -698,15 +700,15 @@ generated = [
         name="adreno",
         help="Run Adreno build and test(s)",
         post_build=["./tests/scripts/task_build_adreno_bins.sh"],
-        additional_flags={
-            "--volume": os.environ.get("ADRENO_OPENCL", "/tmp/") + ":/adreno-opencl",
-            "--volume": os.environ.get("CI_TEST_INVENTORY", "/Inventory") + ":/Inventory",
-            "--env": "CI_TEST_INVENTORY=/Inventory",
-            "--net": "host",
-        },
+        additional_flags=[
+            {"--volume": os.environ.get("ADRENO_OPENCL", "/tmp/") + ":/adreno-opencl"},
+            {"--volume": os.environ.get("CI_TEST_INVENTORY", "/Inventory") + ":/Inventory"},
+            {"--net": "host"},
+        ],
         env={
             "ADRENO_OPENCL": "/adreno-opencl",
             "ADRENO_TARGET_CLML_VERSION": os.environ.get("ADRENO_TARGET_CLML_VERSION", "3"),
+            "CI_TEST_INVENTORY": "/Inventory",
         },
         options={
             "adreno": (
